@@ -45,15 +45,15 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.13</version>
+        <version>4.2.0</version>
     </parent>
 
     <properties>
         <!-- Kafka Avro Serializer -->
-        <kafka.avro.serializer.version>7.8.0</kafka.avro.serializer.version>
+        <kafka.avro.serializer.version>8.4.1</kafka.avro.serializer.version>
 
         <!-- Kafka Streams Avro SerDe -->
-        <kafka.streams.avro.serde.version>7.8.0</kafka.streams.avro.serde.version>
+        <kafka.streams.avro.serde.version>8.4.1</kafka.streams.avro.serde.version>
 
         <!-- Apache Avro -->
         <avro.version>1.12.1</avro.version>

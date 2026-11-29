@@ -31,6 +31,7 @@
 module tech.kage.event.postgres.lsnupdater {
     requires spring.boot;
     requires spring.boot.autoconfigure;
+    requires spring.boot.jdbc;
 
     requires spring.beans;
     requires spring.context;

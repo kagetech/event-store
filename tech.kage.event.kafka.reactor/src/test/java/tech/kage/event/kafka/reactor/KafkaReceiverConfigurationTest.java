@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import org.apache.kafka.clients.consumer.CloseOptions;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -46,7 +47,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -246,10 +247,12 @@ class KafkaReceiverConfigurationTest {
                 .isEmpty();
     }
 
+    @SuppressWarnings("deprecation") // close(Duration) is still called by Atleon
     static Stream<Named<java.util.function.Consumer<Consumer<?, ?>>>> consumerCloses() {
         return Stream.of(
                 named("close()", Consumer::close),
-                named("close(Duration)", kafkaConsumer -> kafkaConsumer.close(Duration.ZERO)));
+                named("close(Duration)", kafkaConsumer -> kafkaConsumer.close(Duration.ZERO)),
+                named("close(CloseOptions)", kafkaConsumer -> kafkaConsumer.close(CloseOptions.timeout(Duration.ZERO))));
     }
 
     @Test

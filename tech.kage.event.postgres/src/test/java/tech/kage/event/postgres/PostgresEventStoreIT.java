@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025, Dariusz Szpakowski
+ * Copyright (c) 2023-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -58,22 +58,24 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.io.Resource;
 import org.springframework.r2dbc.core.DatabaseClient;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import reactor.test.StepVerifier;
@@ -85,9 +87,12 @@ import tech.kage.event.crypto.MetadataSerializer;
  * 
  * @author Dariusz Szpakowski
  */
-@SpringBootTest
+@SpringBootTest(classes = {
+        PostgresEventStoreAutoConfiguration.class,
+        PostgresEventStoreIT.TestConfig.class })
 @ActiveProfiles("test")
 @Testcontainers
+@DirtiesContext
 abstract class PostgresEventStoreIT<K> {
     // UUT
     @Autowired
@@ -108,16 +113,16 @@ abstract class PostgresEventStoreIT<K> {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:15-alpine");
 
     @SuppressWarnings("resource")
     @Container
-    static final KafkaContainer kafka = new KafkaContainer("apache/kafka-native:3.8.1").withNetwork(network);
+    static final KafkaContainer kafka = new KafkaContainer("apache/kafka-native:4.4.0").withNetwork(network);
 
     @SuppressWarnings("resource")
     @Container
     static final GenericContainer<?> schemaRegistry = new GenericContainer<>(
-            DockerImageName.parse("confluentinc/cp-schema-registry:7.8.0"))
+            DockerImageName.parse("confluentinc/cp-schema-registry:8.4.1"))
             .dependsOn(kafka)
             .withNetwork(network)
             .withExposedPorts(8081)
@@ -134,8 +139,10 @@ abstract class PostgresEventStoreIT<K> {
                 () -> "http://%s:%s".formatted(schemaRegistry.getHost(), schemaRegistry.getFirstMappedPort()));
     }
 
+    // spring-boot-kafka is an optional dependency of this module, so its
+    // auto-configuration is excluded to test applications not using it
     @TestConfiguration
-    @EnableAutoConfiguration
+    @EnableAutoConfiguration(exclude = KafkaAutoConfiguration.class)
     static class TestConfig {
         private static final String DESERIALIZER_CLASS = "io.confluent.kafka.serializers.KafkaAvroDeserializer";
 

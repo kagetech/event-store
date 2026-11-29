@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Dariusz Szpakowski
+ * Copyright (c) 2025-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -36,8 +36,9 @@ import org.apache.kafka.common.serialization.Serializer;
 import org.apache.kafka.streams.StreamsConfig;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
+import org.springframework.boot.kafka.autoconfigure.KafkaConfigBuilder;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.annotation.EnableKafkaStreams;
@@ -69,7 +70,7 @@ class KafkaStreamsEventStoreAutoConfiguration {
 
     @Bean
     ProducerFactory<?, ?> kafkaProducerFactory(KafkaProperties properties) {
-        var props = properties.buildProducerProperties(null);
+        var props = KafkaConfigBuilder.of(properties).producer().build();
 
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
 

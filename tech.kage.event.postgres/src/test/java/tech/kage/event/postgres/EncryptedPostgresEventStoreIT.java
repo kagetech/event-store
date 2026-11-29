@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Dariusz Szpakowski
+ * Copyright (c) 2025-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -41,6 +41,7 @@ import java.util.UUID;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Scope;
 
@@ -59,13 +60,16 @@ import tech.kage.event.crypto.MetadataSerializer;
  * 
  * @author Dariusz Szpakowski
  */
+@SpringBootTest(classes = {
+        PostgresEventStoreAutoConfiguration.class,
+        EncryptedPostgresEventStoreIT.TestConfig.class })
 class EncryptedPostgresEventStoreIT extends UUIDKeyPostgresEventStoreIT {
     @Autowired
     EventEncryptor eventEncryptor;
 
     static final Map<URI, KeysetHandle> testKms = new HashMap<>();
 
-    static class TestConfig extends UUIDKeyPostgresEventStoreIT.TestConfig {
+    static class TestConfig extends PostgresEventStoreIT.TestConfig {
         @Bean
         @Scope(SCOPE_PROTOTYPE)
         Aead aead(URI encryptionKey) throws GeneralSecurityException {

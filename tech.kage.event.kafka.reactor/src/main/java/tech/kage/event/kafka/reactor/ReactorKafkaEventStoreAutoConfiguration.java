@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.avro.specific.SpecificRecord;
 import org.apache.kafka.clients.CommonClientConfigs;
+import org.apache.kafka.clients.consumer.CloseOptions;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -45,8 +46,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
+import org.springframework.boot.kafka.autoconfigure.KafkaConfigBuilder;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
@@ -99,7 +101,7 @@ class ReactorKafkaEventStoreAutoConfiguration {
 
     @Bean
     KafkaSenderLifecycle kafkaSenderLifecycle(KafkaProperties properties) {
-        return new KafkaSenderLifecycle(properties.buildProducerProperties(null));
+        return new KafkaSenderLifecycle(KafkaConfigBuilder.of(properties).producer().build());
     }
 
     @Bean
@@ -146,7 +148,7 @@ class ReactorKafkaEventStoreAutoConfiguration {
      * @return producer properties
      */
     static Map<String, Object> producerProperties(KafkaProperties properties) {
-        var props = properties.buildProducerProperties(null);
+        var props = KafkaConfigBuilder.of(properties).producer().build();
 
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
         props.putIfAbsent(CommonClientConfigs.CLIENT_ID_CONFIG, DEFAULT_PRODUCER_CLIENT_ID);
@@ -167,7 +169,7 @@ class ReactorKafkaEventStoreAutoConfiguration {
      * @return consumer properties
      */
     static Map<String, Object> consumerProperties(KafkaProperties properties) {
-        var props = properties.buildConsumerProperties(null);
+        var props = KafkaConfigBuilder.of(properties).consumer().build();
 
         props.put(ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed");
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
@@ -289,10 +291,21 @@ class ReactorKafkaEventStoreAutoConfiguration {
             }
         }
 
+        // deprecated in Kafka 4, but Atleon still closes its consumers this way
         @Override
+        @SuppressWarnings("deprecation")
         public void close(Duration timeout) {
             try {
                 super.close(timeout);
+            } finally {
+                metrics.close();
+            }
+        }
+
+        @Override
+        public void close(CloseOptions option) {
+            try {
+                super.close(option);
             } finally {
                 metrics.close();
             }

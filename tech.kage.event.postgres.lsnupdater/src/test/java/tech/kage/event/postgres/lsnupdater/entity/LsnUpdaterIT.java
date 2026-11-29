@@ -50,9 +50,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * Integration tests for {@link LsnUpdater}.
@@ -78,7 +78,7 @@ class LsnUpdaterIT {
     @SuppressWarnings("resource")
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:15-alpine")
             .withCommand("postgres", "-c", "wal_level=logical")
             .withInitScript("test-data/lsn-updater/init.sql");
 

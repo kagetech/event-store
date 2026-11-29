@@ -51,7 +51,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaConfigBuilder;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -59,6 +60,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.stereotype.Component;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -81,9 +83,12 @@ import tech.kage.event.Event;
  * 
  * @author Dariusz Szpakowski
  */
-@SpringBootTest
+@SpringBootTest(classes = {
+        KafkaStreamsEventStoreAutoConfiguration.class,
+        KafkaStreamsEventStoreIT.TestConfig.class })
 @ActiveProfiles("test")
 @Testcontainers
+@DirtiesContext
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 abstract class KafkaStreamsEventStoreIT<K> {
     // UUT
@@ -104,12 +109,12 @@ abstract class KafkaStreamsEventStoreIT<K> {
 
     @SuppressWarnings("resource")
     @Container
-    static final KafkaContainer kafka = new KafkaContainer("apache/kafka-native:3.8.1").withNetwork(network);
+    static final KafkaContainer kafka = new KafkaContainer("apache/kafka-native:4.4.0").withNetwork(network);
 
     @SuppressWarnings("resource")
     @Container
     static final GenericContainer<?> schemaRegistry = new GenericContainer<>(
-            DockerImageName.parse("confluentinc/cp-schema-registry:7.8.0"))
+            DockerImageName.parse("confluentinc/cp-schema-registry:8.4.1"))
             .dependsOn(kafka)
             .withNetwork(network)
             .withExposedPorts(8081)
@@ -150,7 +155,7 @@ abstract class KafkaStreamsEventStoreIT<K> {
     static class TestConfig {
         @Bean
         KafkaReceiverOptions<Object, byte[]> kafkaReceiverOptions(KafkaProperties properties) {
-            var props = properties.buildConsumerProperties(null);
+            var props = KafkaConfigBuilder.of(properties).consumer().build();
 
             props.put(ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed");
             props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");

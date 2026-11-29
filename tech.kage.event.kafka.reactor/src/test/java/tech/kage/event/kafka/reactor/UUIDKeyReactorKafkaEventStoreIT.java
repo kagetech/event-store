@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Dariusz Szpakowski
+ * Copyright (c) 2025-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -48,8 +48,5 @@ class UUIDKeyReactorKafkaEventStoreIT extends ReactorKafkaEventStoreIT<UUID> {
     static void overrideProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.kafka.producer.key-serializer", UUIDSerializer.class::getName);
         registry.add("spring.kafka.consumer.key-deserializer", UUIDDeserializer.class::getName);
-    }
-
-    static class TestConfig extends ReactorKafkaEventStoreIT.TestConfig {
     }
 }

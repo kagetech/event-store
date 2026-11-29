@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Dariusz Szpakowski
+ * Copyright (c) 2025-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -27,14 +27,17 @@ package tech.kage.event.postgres;
 
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 import org.apache.avro.specific.SpecificRecord;
 import org.apache.kafka.common.serialization.Serializer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 import tech.kage.event.crypto.EventEncryptor;
@@ -44,7 +47,7 @@ import tech.kage.event.crypto.EventEncryptor;
  * 
  * @author Dariusz Szpakowski
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = "org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration")
 @Import({ PostgresEventStore.class, EventEncryptor.class })
 class PostgresEventStoreAutoConfiguration {
     private static final String SCHEMA_REGISTRY_URL_CONFIG = "schema.registry.url";
@@ -55,28 +58,60 @@ class PostgresEventStoreAutoConfiguration {
 
     private static final String KAFKA_AVRO_SERIALIZER_CLASS = "io.confluent.kafka.serializers.KafkaAvroSerializer";
 
+    private static final String KAFKA_PROPERTIES_CLASS = "org.springframework.boot.kafka.autoconfigure.KafkaProperties";
+
     /**
-     * Creates an Avro enabled Kafka {@link Serializer}.
+     * Creates an Avro enabled Kafka {@link Serializer} if there is no
+     * {@link KafkaProperties} bean, including when {@code spring-boot-kafka} is
+     * not on the classpath.
      * 
      * @param schemaRegistryUrl address pointing to a Confluent Schema Registry
-     *                          instance (required if {@link KafkaProperties} bean
-     *                          is not available)
-     * @param kafkaProperties   {@link KafkaProperties} bean used for configuring
-     *                          the serializer (optional)
+     *                          instance (required)
      * 
      * @return an instance of {@link Serializer}
      */
     @Bean
+    @ConditionalOnMissingBean(type = KAFKA_PROPERTIES_CLASS)
     Serializer<SpecificRecord> kafkaAvroSerializer(
-            @Value("${" + SCHEMA_REGISTRY_URL_CONFIG + ":#{null}}") String schemaRegistryUrl,
-            Optional<KafkaProperties> kafkaProperties) {
-        var serializerConfig = kafkaProperties.isPresent()
-                ? kafkaProperties.get().getProperties()
-                : Map.of(
-                        SCHEMA_REGISTRY_URL_CONFIG,
-                        Objects.requireNonNull(schemaRegistryUrl, SCHEMA_REGISTRY_URL_NOT_SET_ERROR),
-                        VALUE_SUBJECT_NAME_STRATEGY_CONFIG, VALUE_SUBJECT_NAME_STRATEGY);
+            @Value("${" + SCHEMA_REGISTRY_URL_CONFIG + ":#{null}}") String schemaRegistryUrl) {
+        return createSerializer(Map.of(
+                SCHEMA_REGISTRY_URL_CONFIG,
+                Objects.requireNonNull(schemaRegistryUrl, SCHEMA_REGISTRY_URL_NOT_SET_ERROR),
+                VALUE_SUBJECT_NAME_STRATEGY_CONFIG, VALUE_SUBJECT_NAME_STRATEGY));
+    }
 
+    /**
+     * Configures the serializer from a {@link KafkaProperties} bean. Separated
+     * because {@code spring-boot-kafka} is an optional dependency and
+     * {@link KafkaProperties} must not appear in a bean method signature when it
+     * is absent.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(KafkaProperties.class)
+    @ConditionalOnBean(KafkaProperties.class)
+    static class KafkaPropertiesSerializerConfiguration {
+        /**
+         * Creates an Avro enabled Kafka {@link Serializer}.
+         * 
+         * @param kafkaProperties {@link KafkaProperties} bean used for configuring
+         *                        the serializer
+         * 
+         * @return an instance of {@link Serializer}
+         */
+        @Bean
+        Serializer<SpecificRecord> kafkaAvroSerializer(KafkaProperties kafkaProperties) {
+            return createSerializer(kafkaProperties.getProperties());
+        }
+    }
+
+    /**
+     * Creates an Avro enabled Kafka {@link Serializer}.
+     * 
+     * @param serializerConfig configuration of the serializer
+     * 
+     * @return an instance of {@link Serializer}
+     */
+    private static Serializer<SpecificRecord> createSerializer(Map<String, ?> serializerConfig) {
         var kafkaAvroSerializer = getSerializerInstance();
 
         kafkaAvroSerializer.configure(serializerConfig, false);
@@ -92,7 +127,7 @@ class PostgresEventStoreAutoConfiguration {
      * @return new Kafka Avro Serializer instance
      */
     @SuppressWarnings("unchecked")
-    private Serializer<SpecificRecord> getSerializerInstance() {
+    private static Serializer<SpecificRecord> getSerializerInstance() {
         try {
             var ctor = Class.forName(KAFKA_AVRO_SERIALIZER_CLASS).getConstructor();
 

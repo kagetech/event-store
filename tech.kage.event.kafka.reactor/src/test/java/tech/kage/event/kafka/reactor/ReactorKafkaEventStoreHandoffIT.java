@@ -77,7 +77,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -100,11 +100,11 @@ import org.springframework.transaction.support.DefaultTransactionDefinition;
 import org.springframework.util.StringUtils;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import io.atleon.kafka.KafkaReceiverOptions;
@@ -218,12 +218,12 @@ class ReactorKafkaEventStoreHandoffIT {
 
     @SuppressWarnings("resource")
     @Container
-    static final KafkaContainer kafka = new KafkaContainer("apache/kafka-native:3.8.1").withNetwork(network);
+    static final KafkaContainer kafka = new KafkaContainer("apache/kafka-native:4.4.0").withNetwork(network);
 
     @SuppressWarnings("resource")
     @Container
     static final GenericContainer<?> schemaRegistry = new GenericContainer<>(
-            DockerImageName.parse("confluentinc/cp-schema-registry:7.8.0"))
+            DockerImageName.parse("confluentinc/cp-schema-registry:8.4.1"))
             .dependsOn(kafka)
             .withNetwork(network)
             .withExposedPorts(8081)
@@ -235,7 +235,7 @@ class ReactorKafkaEventStoreHandoffIT {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:15-alpine");
 
     @DynamicPropertySource
     static void overrideProperties(DynamicPropertyRegistry registry) {

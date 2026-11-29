@@ -34,8 +34,8 @@ module tech.kage.event.kafka.reactor {
     requires tech.kage.event.crypto;
 
     requires spring.beans;
-    requires spring.boot;
     requires spring.boot.autoconfigure;
+    requires spring.boot.kafka;
     requires spring.context;
     requires spring.core;
 

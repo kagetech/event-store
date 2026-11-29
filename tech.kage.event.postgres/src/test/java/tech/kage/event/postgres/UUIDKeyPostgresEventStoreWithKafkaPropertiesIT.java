@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025, Dariusz Szpakowski
+ * Copyright (c) 2023-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -31,7 +31,8 @@ import static org.mockito.Mockito.when;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 
 /**
@@ -40,6 +41,9 @@ import org.springframework.context.annotation.Bean;
  * 
  * @author Dariusz Szpakowski
  */
+@SpringBootTest(classes = {
+        PostgresEventStoreAutoConfiguration.class,
+        UUIDKeyPostgresEventStoreWithKafkaPropertiesIT.TestConfig.class })
 class UUIDKeyPostgresEventStoreWithKafkaPropertiesIT extends UUIDKeyPostgresEventStoreIT {
     static class TestConfig extends PostgresEventStoreIT.TestConfig {
         @Bean
