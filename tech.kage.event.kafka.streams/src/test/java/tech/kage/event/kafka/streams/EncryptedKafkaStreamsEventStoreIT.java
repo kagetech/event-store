@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Dariusz Szpakowski
+ * Copyright (c) 2025-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.apache.avro.specific.SpecificRecord;
 import org.apache.kafka.common.TopicPartition;
@@ -57,8 +58,8 @@ import com.google.crypto.tink.KeysetHandle;
 import com.google.crypto.tink.RegistryConfiguration;
 import com.google.crypto.tink.aead.PredefinedAeadParameters;
 
+import io.atleon.kafka.KafkaReceiver;
 import reactor.core.publisher.Flux;
-import reactor.kafka.receiver.KafkaReceiver;
 import reactor.test.StepVerifier;
 import tech.kage.event.Event;
 import tech.kage.event.crypto.EventEncryptor;
@@ -140,8 +141,9 @@ class EncryptedKafkaStreamsEventStoreIT extends UUIDKeyKafkaStreamsEventStoreIT 
 
         // Then
         var retrievedEvents = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(ENCRYPTED_TEST_EVENTS, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(ENCRYPTED_TEST_EVENTS, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60));
 
@@ -206,8 +208,9 @@ class EncryptedKafkaStreamsEventStoreIT extends UUIDKeyKafkaStreamsEventStoreIT 
 
         // Then
         var verifiedRetrievedEventPayload = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(ENCRYPTED_TEST_EVENTS, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(ENCRYPTED_TEST_EVENTS, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60))
                 .map(message -> {
@@ -261,8 +264,9 @@ class EncryptedKafkaStreamsEventStoreIT extends UUIDKeyKafkaStreamsEventStoreIT 
 
         // Then
         var verifiedRetrievedEventPayload = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(ENCRYPTED_TEST_EVENTS, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(ENCRYPTED_TEST_EVENTS, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60))
                 .map(message -> {
@@ -315,8 +319,9 @@ class EncryptedKafkaStreamsEventStoreIT extends UUIDKeyKafkaStreamsEventStoreIT 
 
         // Then
         var retrievedEvents = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(UNENCRYPTED_TEST_EVENTS_OUT, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(UNENCRYPTED_TEST_EVENTS_OUT, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60));
 
@@ -373,8 +378,9 @@ class EncryptedKafkaStreamsEventStoreIT extends UUIDKeyKafkaStreamsEventStoreIT 
 
         // Then
         var retrievedEvents = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(ENCRYPTED_TEST_EVENTS_OUT, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(ENCRYPTED_TEST_EVENTS_OUT, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60));
 

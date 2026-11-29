@@ -93,7 +93,7 @@ Replication requires the [LSN Updater](tech.kage.event.postgres.lsnupdater) and 
 
 **Process events**
 
-See [Reactor Kafka Event Store](tech.kage.event.kafka.reactor) and [Kafka Streams Event Store](tech.kage.event.kafka.streams).
+See [Project Reactor based Kafka Event Store](tech.kage.event.kafka.reactor) and [Kafka Streams Event Store](tech.kage.event.kafka.streams).
 
 ## Examples
 

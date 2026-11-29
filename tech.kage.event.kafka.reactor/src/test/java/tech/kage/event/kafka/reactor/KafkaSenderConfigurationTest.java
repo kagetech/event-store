@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025, Dariusz Szpakowski
+ * Copyright (c) 2023-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -26,7 +26,11 @@
 package tech.kage.event.kafka.reactor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.Duration;
+
+import org.apache.kafka.common.config.ConfigException;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.apache.kafka.common.serialization.UUIDSerializer;
@@ -49,13 +53,13 @@ class KafkaSenderConfigurationTest {
 
         var expectedKeySerializer = StringSerializer.class;
         var expectedValueSerializer = ByteArraySerializer.class;
+        var expectedClientId = "event-store-producer";
+        var expectedEnableIdempotence = true;
 
         // When
-        var senderOptions = config.kafkaSenderOptions(kafkaProperties);
+        var producerProperties = ReactorKafkaEventStoreAutoConfiguration.producerProperties(kafkaProperties);
 
         // Then
-        var producerProperties = senderOptions.producerProperties();
-
         assertThat(producerProperties.get("key.serializer"))
                 .describedAs("key serializer")
                 .isEqualTo(expectedKeySerializer);
@@ -63,6 +67,14 @@ class KafkaSenderConfigurationTest {
         assertThat(producerProperties.get("value.serializer"))
                 .describedAs("value serializer")
                 .isEqualTo(expectedValueSerializer);
+
+        assertThat(producerProperties.get("client.id"))
+                .describedAs("client id")
+                .isEqualTo(expectedClientId);
+
+        assertThat(producerProperties.get("enable.idempotence"))
+                .describedAs("enable idempotence")
+                .isEqualTo(expectedEnableIdempotence);
     }
 
     @Test
@@ -72,6 +84,7 @@ class KafkaSenderConfigurationTest {
 
         var keySerializer = UUIDSerializer.class;
         var valueSerializer = ByteArraySerializer.class;
+        var clientId = "test-client";
         var testPropertyValue = "test-value";
 
         var producerConfig = kafkaProperties.getProducer();
@@ -79,20 +92,21 @@ class KafkaSenderConfigurationTest {
         producerConfig.setKeySerializer(keySerializer);
         producerConfig.setValueSerializer(valueSerializer);
 
+        kafkaProperties.setClientId(clientId);
+
         kafkaProperties
                 .getProperties()
                 .put("test.property", testPropertyValue);
 
         var expectedKeySerializer = UUIDSerializer.class;
         var expectedValueSerializer = ByteArraySerializer.class;
+        var expectedClientId = clientId;
         var expectedTestPropertyValue = testPropertyValue;
 
         // When
-        var senderOptions = config.kafkaSenderOptions(kafkaProperties);
+        var producerProperties = ReactorKafkaEventStoreAutoConfiguration.producerProperties(kafkaProperties);
 
         // Then
-        var producerProperties = senderOptions.producerProperties();
-
         assertThat(producerProperties.get("key.serializer"))
                 .describedAs("key serializer")
                 .isEqualTo(expectedKeySerializer);
@@ -101,8 +115,125 @@ class KafkaSenderConfigurationTest {
                 .describedAs("value serializer")
                 .isEqualTo(expectedValueSerializer);
 
+        assertThat(producerProperties.get("client.id"))
+                .describedAs("client id")
+                .isEqualTo(expectedClientId);
+
         assertThat(producerProperties.get("test.property"))
                 .describedAs("test configuration property value")
                 .isEqualTo(expectedTestPropertyValue);
+    }
+
+    @Test
+    void disablesIdempotenceWhenIncompatibleSettingsAreUsed() {
+        // Given
+        var kafkaProperties = new KafkaProperties();
+
+        kafkaProperties.getProducer().setAcks("1");
+
+        var expectedEnableIdempotence = false;
+
+        // When
+        var producerProperties = ReactorKafkaEventStoreAutoConfiguration.producerProperties(kafkaProperties);
+
+        // Then
+        assertThat(producerProperties.get("enable.idempotence"))
+                .describedAs("enable idempotence")
+                .isEqualTo(expectedEnableIdempotence);
+    }
+
+    @Test
+    void rejectsExplicitIdempotenceWithIncompatibleSettings() {
+        // Given
+        var kafkaProperties = new KafkaProperties();
+
+        kafkaProperties.getProducer().setAcks("1");
+        kafkaProperties.getProducer().getProperties().put("enable.idempotence", "true");
+
+        // When
+        var thrown = assertThrows(
+                ConfigException.class,
+                () -> ReactorKafkaEventStoreAutoConfiguration.producerProperties(kafkaProperties));
+
+        // Then
+        assertThat(thrown)
+                .describedAs("thrown exception")
+                .hasMessageContaining("idempotence");
+    }
+
+    @Test
+    void createsSenderOptions() {
+        // Given
+        var kafkaProperties = new KafkaProperties();
+
+        var expectedClientId = "event-store-producer";
+        var expectedCloseTimeout = Duration.ofMinutes(2);
+
+        // When
+        var senderOptions = config.kafkaSenderOptions(kafkaProperties, config.kafkaSenderLifecycle(kafkaProperties));
+
+        // Then
+        assertThat(senderOptions.loadClientId())
+                .describedAs("client id")
+                .isEqualTo(expectedClientId);
+
+        assertThat(senderOptions.closeTimeout())
+                .describedAs("close timeout")
+                .isEqualTo(expectedCloseTimeout);
+    }
+
+    @Test
+    void derivesSenderTimeoutsFromDefaultProducerConfiguration() {
+        // Given
+        var kafkaProperties = new KafkaProperties();
+
+        var expectedCloseTimeout = Duration.ofSeconds(120);
+        var expectedSendTimeout = Duration.ofSeconds(120 + 60 + 5);
+        var expectedCloseWait = Duration.ofSeconds(120 + 60);
+
+        // When
+        var lifecycle = config.kafkaSenderLifecycle(kafkaProperties);
+
+        // Then
+        assertThat(lifecycle.closeTimeout())
+                .describedAs("close timeout")
+                .isEqualTo(expectedCloseTimeout);
+
+        assertThat(lifecycle.sendTimeout())
+                .describedAs("send timeout")
+                .isEqualTo(expectedSendTimeout);
+
+        assertThat(lifecycle.closeWait())
+                .describedAs("close wait")
+                .isEqualTo(expectedCloseWait);
+    }
+
+    @Test
+    void derivesSenderTimeoutsFromCustomProducerConfiguration() {
+        // Given
+        var kafkaProperties = new KafkaProperties();
+
+        kafkaProperties.getProducer().getProperties().put("delivery.timeout.ms", "30000");
+        kafkaProperties.getProducer().getProperties().put("max.block.ms", "10000");
+
+        var expectedCloseTimeout = Duration.ofSeconds(30);
+        var expectedSendTimeout = Duration.ofSeconds(30 + 10 + 5);
+        var expectedCloseWait = Duration.ofSeconds(30 + 10);
+
+        // When
+        var lifecycle = config.kafkaSenderLifecycle(kafkaProperties);
+
+        // Then
+        assertThat(lifecycle.closeTimeout())
+                .describedAs("close timeout")
+                .isEqualTo(expectedCloseTimeout);
+
+        assertThat(lifecycle.sendTimeout())
+                .describedAs("send timeout")
+                .isEqualTo(expectedSendTimeout);
+
+        assertThat(lifecycle.closeWait())
+                .describedAs("close wait")
+                .isEqualTo(expectedCloseWait);
     }
 }

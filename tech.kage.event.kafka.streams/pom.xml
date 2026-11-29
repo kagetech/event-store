@@ -106,8 +106,8 @@
         </dependency>
 
         <dependency>
-            <groupId>io.projectreactor.kafka</groupId>
-            <artifactId>reactor-kafka</artifactId>
+            <groupId>io.atleon</groupId>
+            <artifactId>atleon-kafka</artifactId>
             <scope>test</scope>
         </dependency>
 

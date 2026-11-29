@@ -58,11 +58,14 @@
         <!-- Apache Avro -->
         <avro.version>1.12.1</avro.version>
 
+        <!-- Atleon -->
+        <atleon.version>0.48.0</atleon.version>
+
         <!-- Tink -->
         <tink.version>1.17.0</tink.version>
 
         <!-- JaCoCo -->
-        <jacoco.version>0.8.12</jacoco.version>
+        <jacoco.version>0.8.16</jacoco.version>
 
         <!-- Maven GPG Plugin -->
         <gpg.plugin.version>3.2.7</gpg.plugin.version>
@@ -116,6 +119,12 @@
                 <groupId>org.apache.avro</groupId>
                 <artifactId>avro</artifactId>
                 <version>${avro.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.atleon</groupId>
+                <artifactId>atleon-kafka</artifactId>
+                <version>${atleon.version}</version>
             </dependency>
 
             <dependency>

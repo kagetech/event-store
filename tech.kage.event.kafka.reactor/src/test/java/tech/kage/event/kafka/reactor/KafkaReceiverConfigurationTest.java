@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025, Dariusz Szpakowski
+ * Copyright (c) 2023-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -26,27 +26,53 @@
 package tech.kage.event.kafka.reactor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
+import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.UUIDDeserializer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import io.atleon.core.AcknowledgementQueueMode;
+import io.atleon.kafka.OffsetTrackingStrategy;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import reactor.kafka.receiver.MicrometerConsumerListener;
 
 /**
  * Tests of Kafka receiver configuration.
  * 
  * @author Dariusz Szpakowski
  */
+@ExtendWith(OutputCaptureExtension.class)
 class KafkaReceiverConfigurationTest {
     // UUT
     ReactorKafkaEventStoreAutoConfiguration config = new ReactorKafkaEventStoreAutoConfiguration();
+
+    Consumer<Object, byte[]> consumer;
+
+    @AfterEach
+    void tearDown() {
+        if (consumer != null) {
+            consumer.close();
+        }
+    }
 
     @Test
     void createsDefaultReceiverConfiguration() {
@@ -58,13 +84,12 @@ class KafkaReceiverConfigurationTest {
         var expectedAutoOffsetReset = "earliest";
         var expectedKeyDeserializer = StringDeserializer.class;
         var expectedValueDeserializer = ByteArrayDeserializer.class;
+        var expectedClientId = "event-store-consumer";
 
         // When
-        var receiverOptions = config.kafkaReceiverOptions(kafkaProperties, Optional.empty());
+        var consumerProperties = ReactorKafkaEventStoreAutoConfiguration.consumerProperties(kafkaProperties);
 
         // Then
-        var consumerProperties = receiverOptions.consumerProperties();
-
         assertThat(consumerProperties.get("isolation.level"))
                 .describedAs("isolation level")
                 .isEqualTo(expectedIsolationLevel);
@@ -85,25 +110,146 @@ class KafkaReceiverConfigurationTest {
                 .describedAs("value deserializer")
                 .isEqualTo(expectedValueDeserializer);
 
-        assertThat(receiverOptions.consumerListener())
-                .describedAs("consumer listener")
-                .isNull();
+        assertThat(consumerProperties.get("client.id"))
+                .describedAs("client id")
+                .isEqualTo(expectedClientId);
     }
 
     @Test
-    void configuresMicrometerMetricsIfMeterRegistryIsAvailable() {
+    void createsReceiverOptions() {
         // Given
         var kafkaProperties = new KafkaProperties();
 
+        var revocationGracePeriod = Duration.ofSeconds(15);
+
+        var expectedClientId = "event-store-consumer";
+        var expectedMaxActiveInFlight = Long.MAX_VALUE;
+        var expectedAcknowledgementQueueMode = AcknowledgementQueueMode.COMPACT;
+        var expectedRevocationGracePeriod = revocationGracePeriod;
+
         // When
-        var receiverOptions = config.kafkaReceiverOptions(kafkaProperties, Optional.of(new SimpleMeterRegistry()));
+        var receiverOptions = config.kafkaReceiverOptions(kafkaProperties, Optional.empty(), revocationGracePeriod);
 
         // Then
-        var consumerListener = receiverOptions.consumerListener();
+        assertThat(receiverOptions.loadClientId())
+                .describedAs("client id")
+                .isEqualTo(expectedClientId);
 
-        assertThat(consumerListener)
-                .describedAs("consumer listener")
-                .isInstanceOf(MicrometerConsumerListener.class);
+        assertThat(receiverOptions.offsetTrackingStrategy())
+                .describedAs("offset tracking strategy")
+                .isInstanceOf(OffsetTrackingStrategy.Commitless.class);
+
+        assertThat(receiverOptions.maxActiveInFlight())
+                .describedAs("max active in flight")
+                .isEqualTo(expectedMaxActiveInFlight);
+
+        assertThat(receiverOptions.acknowledgementQueueMode())
+                .describedAs("acknowledgement queue mode")
+                .isEqualTo(expectedAcknowledgementQueueMode);
+
+        assertThat(receiverOptions.revocationGracePeriod())
+                .describedAs("revocation grace period")
+                .isEqualTo(expectedRevocationGracePeriod);
+    }
+
+    @ParameterizedTest
+    @MethodSource("revocationGracePeriodsNotBelowMaxPollInterval")
+    void warnsWhenRevocationGracePeriodIsNotBelowMaxPollInterval(
+            Duration revocationGracePeriod, CapturedOutput output) {
+        // Given
+        var kafkaProperties = new KafkaProperties();
+
+        kafkaProperties.getProperties().put("max.poll.interval.ms", "10000");
+
+        // When
+        config.kafkaReceiverOptions(kafkaProperties, Optional.empty(), revocationGracePeriod);
+
+        // Then
+        assertThat(output.getOut())
+                .describedAs("logged output")
+                .contains(
+                        "event.revocation-grace-period (" + revocationGracePeriod + ")"
+                                + " is not below max.poll.interval.ms (10000 ms)");
+    }
+
+    static Stream<Arguments> revocationGracePeriodsNotBelowMaxPollInterval() {
+        return Stream.of(
+                arguments(named("equal to max.poll.interval.ms", Duration.ofSeconds(10))),
+                arguments(named("above max.poll.interval.ms", Duration.ofSeconds(11))));
+    }
+
+    @Test
+    void doesNotWarnWhenRevocationGracePeriodIsBelowMaxPollInterval(CapturedOutput output) {
+        // Given
+        var kafkaProperties = new KafkaProperties();
+
+        kafkaProperties.getProperties().put("max.poll.interval.ms", "10000");
+
+        var revocationGracePeriod = Duration.ofMillis(9999);
+
+        // When
+        config.kafkaReceiverOptions(kafkaProperties, Optional.empty(), revocationGracePeriod);
+
+        // Then
+        assertThat(output.getOut())
+                .describedAs("logged output")
+                .doesNotContain("event.revocation-grace-period");
+    }
+
+    @Test
+    void bindsConsumerMetricsIfMeterRegistryIsAvailable() {
+        // Given
+        var kafkaProperties = new KafkaProperties();
+        var meterRegistry = new SimpleMeterRegistry();
+
+        var receiverOptions = config.kafkaReceiverOptions(
+                kafkaProperties,
+                Optional.of(meterRegistry),
+                Duration.ofSeconds(60));
+
+        // When
+        consumer = receiverOptions.createConsumer();
+
+        // Then
+        assertThat(consumerInstanceIds(meterRegistry))
+                .describedAs("consumer instance ids of Kafka consumer meters")
+                .singleElement()
+                .isNotNull();
+    }
+
+    @ParameterizedTest
+    @MethodSource("consumerCloses")
+    void removesConsumerMetricsWhenClosed(java.util.function.Consumer<Consumer<?, ?>> close) {
+        // Given
+        var kafkaProperties = new KafkaProperties();
+        var meterRegistry = new SimpleMeterRegistry();
+
+        var receiverOptions = config.kafkaReceiverOptions(
+                kafkaProperties,
+                Optional.of(meterRegistry),
+                Duration.ofSeconds(60));
+
+        consumer = receiverOptions.createConsumer();
+
+        var meterCountBeforeClose = meterRegistry.find("kafka.consumer.connection.count").meters().size();
+
+        // When
+        close.accept(consumer);
+
+        // Then
+        assertThat(meterCountBeforeClose)
+                .describedAs("Kafka consumer meters before close")
+                .isEqualTo(1);
+
+        assertThat(meterRegistry.find("kafka.consumer.connection.count").meters())
+                .describedAs("Kafka consumer meters after close")
+                .isEmpty();
+    }
+
+    static Stream<Named<java.util.function.Consumer<Consumer<?, ?>>>> consumerCloses() {
+        return Stream.of(
+                named("close()", Consumer::close),
+                named("close(Duration)", kafkaConsumer -> kafkaConsumer.close(Duration.ZERO)));
     }
 
     @Test
@@ -118,6 +264,7 @@ class KafkaReceiverConfigurationTest {
         var keyDeserializer = UUIDDeserializer.class;
         var valueDeserializer = ByteArrayDeserializer.class;
         var valueSubjectNameStrategy = "io.confluent.kafka.serializers.subject.TopicNameStrategy";
+        var clientId = "test-client";
 
         var consumerConfig = kafkaProperties.getConsumer();
 
@@ -126,6 +273,8 @@ class KafkaReceiverConfigurationTest {
         consumerConfig.setAutoOffsetReset(autoOffsetReset);
         consumerConfig.setKeyDeserializer(keyDeserializer);
         consumerConfig.setValueDeserializer(valueDeserializer);
+
+        kafkaProperties.setClientId(clientId);
 
         kafkaProperties
                 .getProperties()
@@ -139,13 +288,12 @@ class KafkaReceiverConfigurationTest {
         var expectedAutoOffsetReset = "earliest";
         var expectedSpecificAvroReader = specificAvroReader;
         var expectedKeyDeserializer = UUIDDeserializer.class;
+        var expectedClientId = clientId;
 
         // When
-        var receiverOptions = config.kafkaReceiverOptions(kafkaProperties, Optional.empty());
+        var consumerProperties = ReactorKafkaEventStoreAutoConfiguration.consumerProperties(kafkaProperties);
 
         // Then
-        var consumerProperties = receiverOptions.consumerProperties();
-
         assertThat(consumerProperties.get("isolation.level"))
                 .describedAs("isolation level")
                 .isEqualTo(expectedIsolationLevel);
@@ -165,5 +313,19 @@ class KafkaReceiverConfigurationTest {
         assertThat(consumerProperties.get("key.deserializer"))
                 .describedAs("key deserializer")
                 .isEqualTo(expectedKeyDeserializer);
+
+        assertThat(consumerProperties.get("client.id"))
+                .describedAs("client id")
+                .isEqualTo(expectedClientId);
+    }
+
+    private static List<String> consumerInstanceIds(MeterRegistry meterRegistry) {
+        return meterRegistry
+                .getMeters()
+                .stream()
+                .filter(meter -> meter.getId().getName().startsWith("kafka.consumer."))
+                .map(meter -> meter.getId().getTag("consumer.instance.id"))
+                .distinct()
+                .toList();
     }
 }

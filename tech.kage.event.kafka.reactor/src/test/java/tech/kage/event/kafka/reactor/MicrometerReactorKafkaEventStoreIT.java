@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025, Dariusz Szpakowski
+ * Copyright (c) 2024-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -26,24 +26,35 @@
 package tech.kage.event.kafka.reactor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Named.named;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.apache.avro.specific.SpecificRecord;
+import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.Serializer;
 import org.apache.kafka.common.serialization.UUIDDeserializer;
 import org.apache.kafka.common.serialization.UUIDSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -66,14 +77,14 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import io.atleon.kafka.KafkaSender;
+import io.atleon.kafka.KafkaSenderOptions;
+import io.atleon.kafka.KafkaSenderRecord;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.kafka.sender.KafkaSender;
-import reactor.kafka.sender.SenderOptions;
-import reactor.kafka.sender.SenderRecord;
 import tech.kage.event.Event;
 
 /**
@@ -96,7 +107,7 @@ class MicrometerReactorKafkaEventStoreIT {
     DatabaseClient databaseClient;
 
     @Autowired
-    SenderOptions<Object, byte[]> kafkaSenderOptions;
+    KafkaProperties kafkaProperties;
 
     @Autowired
     Serializer<SpecificRecord> kafkaAvroSerializer;
@@ -202,6 +213,54 @@ class MicrometerReactorKafkaEventStoreIT {
                 .hasSize(partitionCount);
     }
 
+    @ParameterizedTest
+    @MethodSource("consumerLagFailures")
+    void reportsUnknownConsumerLagWhenItCannotBeComputed(
+            Consumer<MicrometerReactorKafkaEventStoreIT> failure,
+            boolean expectedInterrupted) {
+        // Given
+        kafkaAdmin.createOrModifyTopics(TopicBuilder.name(topic).build());
+
+        SpecificRecord payload = TestPayload.newBuilder().setText("test payload").build();
+
+        eventStore.save(topic, Event.from(UUID.randomUUID(), payload)).block();
+
+        eventStore
+                .subscribe(topic)
+                .concatMap(event -> event.as(transactionalOperator::transactional))
+                .take(1)
+                .timeout(Duration.ofSeconds(60))
+                .blockLast();
+
+        var consumerLagGauge = meterRegistry
+                .find("event.store.consumer.lag")
+                .tags("topic", topic, "partition", "0")
+                .gauge();
+
+        failure.accept(this);
+
+        // When
+        var consumerLag = consumerLagGauge.value();
+
+        // Then
+        assertThat(Thread.interrupted())
+                .describedAs("interrupt status kept")
+                .isEqualTo(expectedInterrupted);
+
+        assertThat(consumerLag)
+                .describedAs("consumer lag")
+                .isNaN();
+    }
+
+    static Stream<Arguments> consumerLagFailures() {
+        Consumer<MicrometerReactorKafkaEventStoreIT> interrupt = test -> Thread.currentThread().interrupt();
+        Consumer<MicrometerReactorKafkaEventStoreIT> deleteTopic = MicrometerReactorKafkaEventStoreIT::deleteTopic;
+
+        return Stream.of(
+                arguments(named("reading thread interrupted", interrupt), true),
+                arguments(named("topic deleted", deleteTopic), false));
+    }
+
     @Test
     void clearsOutdatedConsumerLagGauges() {
         // Given
@@ -258,22 +317,29 @@ class MicrometerReactorKafkaEventStoreIT {
                 .toList();
 
         var kafkaSender = KafkaSender.create(
-                kafkaSenderOptions.producerProperty(
-                        ProducerConfig.TRANSACTIONAL_ID_CONFIG, "MicrometerReactorKafkaTest"));
+                KafkaSenderOptions
+                        .<Object, byte[]>newBuilder()
+                        .producerProperties(ReactorKafkaEventStoreAutoConfiguration.producerProperties(kafkaProperties))
+                        .producerProperty(ProducerConfig.CLIENT_ID_CONFIG, "MicrometerReactorKafkaTest")
+                        .producerProperty(ProducerConfig.TRANSACTIONAL_ID_CONFIG, "MicrometerReactorKafkaTest")
+                        .build());
 
         for (var event : events) {
-            kafkaSender.sendTransactionally(
+            kafkaSender.sendTransactional(
                     Flux.just(
                             Mono.just(
-                                    SenderRecord.create(
-                                            topic,
-                                            null,
-                                            event.timestamp().toEpochMilli(),
-                                            event.key(),
-                                            kafkaAvroSerializer.serialize(topic, event.payload()),
+                                    KafkaSenderRecord.<Object, byte[], Object>create(
+                                            new ProducerRecord<>(
+                                                    topic,
+                                                    null,
+                                                    event.timestamp().toEpochMilli(),
+                                                    event.key(),
+                                                    kafkaAvroSerializer.serialize(topic, event.payload())),
                                             null))))
                     .blockLast();
         }
+
+        kafkaSender.close();
 
         var expectedConsumerLag = 14;
 
@@ -295,5 +361,17 @@ class MicrometerReactorKafkaEventStoreIT {
         assertThat(consumerLag)
                 .describedAs("consumer lag")
                 .isEqualTo(expectedConsumerLag);
+    }
+
+    private void deleteTopic() {
+        try (var adminClient = AdminClient.create(kafkaAdmin.getConfigurationProperties())) {
+            adminClient.deleteTopics(List.of(topic)).all().get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+
+            throw new IllegalStateException(e);
+        } catch (ExecutionException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
