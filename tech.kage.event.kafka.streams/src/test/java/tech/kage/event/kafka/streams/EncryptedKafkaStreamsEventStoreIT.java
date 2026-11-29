@@ -46,6 +46,7 @@ import org.apache.kafka.streams.kstream.Produced;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Scope;
@@ -70,6 +71,9 @@ import tech.kage.event.crypto.EventEncryptor;
  * 
  * @author Dariusz Szpakowski
  */
+@SpringBootTest(classes = {
+        KafkaStreamsEventStoreAutoConfiguration.class,
+        EncryptedKafkaStreamsEventStoreIT.TestConfig.class })
 class EncryptedKafkaStreamsEventStoreIT extends UUIDKeyKafkaStreamsEventStoreIT {
     @Autowired
     EventEncryptor eventEncryptor;

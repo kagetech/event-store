@@ -47,6 +47,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Scope;
 
@@ -66,6 +67,9 @@ import tech.kage.event.crypto.EventEncryptor;
  * 
  * @author Dariusz Szpakowski
  */
+@SpringBootTest(classes = {
+        ReactorKafkaEventStoreAutoConfiguration.class,
+        EncryptedReactorKafkaEventStoreIT.TestConfig.class })
 class EncryptedReactorKafkaEventStoreIT extends UUIDKeyReactorKafkaEventStoreIT {
     @Autowired
     EventEncryptor eventEncryptor;

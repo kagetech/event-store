@@ -41,7 +41,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
@@ -53,9 +53,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import tech.kage.event.postgres.lsnupdater.entity.PgOutputMessageParser.BeginMessage;
 import tech.kage.event.postgres.lsnupdater.entity.PgOutputMessageParser.CommitMessage;
@@ -88,7 +88,7 @@ class LsnUpdaterErrorHandlingIT {
     @SuppressWarnings("resource")
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:15-alpine")
             .withCommand("postgres", "-c", "wal_level=logical")
             .withInitScript("test-data/lsn-updater/init.sql");
 

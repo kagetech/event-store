@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Dariusz Szpakowski
+ * Copyright (c) 2025-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -47,9 +47,6 @@ class ByteArrayKeyPostgresEventStoreIT extends PostgresEventStoreIT<byte[]> {
     @Override
     protected String getKeyType() {
         return "bytea";
-    }
-
-    static class TestConfig extends PostgresEventStoreIT.TestConfig {
     }
 
     static Stream<Arguments> testEvents() {

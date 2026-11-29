@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Dariusz Szpakowski
+ * Copyright (c) 2025-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -48,8 +48,5 @@ class StringKeyKafkaStreamsEventStoreIT extends KafkaStreamsEventStoreIT<String>
         registry.add("spring.kafka.producer.key-serializer", StringSerializer.class::getName);
         registry.add("spring.kafka.consumer.key-deserializer", StringDeserializer.class::getName);
         registry.add("spring.kafka.properties.default.key.serde", () -> Serdes.String().getClass().getName());
-    }
-
-    static class TestConfig extends KafkaStreamsEventStoreIT.TestConfig {
     }
 }

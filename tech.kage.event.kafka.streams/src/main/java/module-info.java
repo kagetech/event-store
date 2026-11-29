@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025, Dariusz Szpakowski
+ * Copyright (c) 2023-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -34,10 +34,10 @@ module tech.kage.event.kafka.streams {
     requires tech.kage.event.crypto;
 
     requires spring.boot.autoconfigure;
+    requires spring.boot.kafka;
 
     requires spring.context;
     requires spring.beans;
-    requires spring.boot;
 
     requires transitive kafka.streams;
     requires transitive kafka.clients;

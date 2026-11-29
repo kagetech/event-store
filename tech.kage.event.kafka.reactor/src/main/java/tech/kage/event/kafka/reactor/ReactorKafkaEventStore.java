@@ -48,7 +48,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
+import org.springframework.boot.kafka.autoconfigure.KafkaConfigBuilder;
+import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.r2dbc.connection.ConnectionHolder;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -213,7 +214,8 @@ public class ReactorKafkaEventStore<K, V extends SpecificRecord> implements Even
         this.eventTransformer = eventTransformer;
         this.meterRegistry = meterRegistry;
 
-        this.groupId = (String) kafkaProperties.buildConsumerProperties(null).get(ConsumerConfig.GROUP_ID_CONFIG);
+        this.groupId = (String) KafkaConfigBuilder.of(kafkaProperties).consumer().build()
+                .get(ConsumerConfig.GROUP_ID_CONFIG);
     }
 
     /**

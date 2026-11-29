@@ -67,10 +67,10 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import tech.kage.event.replicator.entity.EventReplicatorWorker.Cursor;
@@ -120,11 +120,11 @@ class EventReplicatorIT {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine");
+    static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:15-alpine");
 
     @Container
     @ServiceConnection
-    static final KafkaContainer kafka = new KafkaContainer("apache/kafka-native:3.8.1");
+    static final KafkaContainer kafka = new KafkaContainer("apache/kafka-native:4.4.0");
 
     @Configuration
     @EnableAutoConfiguration
