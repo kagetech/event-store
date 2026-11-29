@@ -27,6 +27,7 @@ package tech.kage.event.crypto;
 
 import static tech.kage.event.EventStore.ENCRYPTION_KEY_ID;
 import static tech.kage.event.EventStore.SOURCE_ID;
+import static tech.kage.event.EventStore.SOURCE_LSN;
 
 import java.net.URI;
 import java.nio.ByteBuffer;
@@ -127,8 +128,9 @@ public class EventEncryptor {
 
         var associatedMetadata = new HashMap<>(metadata);
 
-        // exclude the EventStore.SOURCE_ID and EventStore.ENCRYPTION_KEY_ID keys
+        // exclude the EventStore.SOURCE_ID, EventStore.SOURCE_LSN and EventStore.ENCRYPTION_KEY_ID keys
         associatedMetadata.remove(SOURCE_ID);
+        associatedMetadata.remove(SOURCE_LSN);
         associatedMetadata.remove(ENCRYPTION_KEY_ID);
 
         return aeadProvider

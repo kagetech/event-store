@@ -33,6 +33,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.beans.factory.config.BeanDefinition.SCOPE_PROTOTYPE;
 import static tech.kage.event.EventStore.ENCRYPTION_KEY_ID;
 import static tech.kage.event.EventStore.SOURCE_ID;
+import static tech.kage.event.EventStore.SOURCE_LSN;
 
 import java.net.URI;
 import java.security.GeneralSecurityException;
@@ -193,22 +194,23 @@ class EventEncryptorIT {
 
     @ParameterizedTest
     @MethodSource("testEvents")
-    void ignoresSourceIdDuringDecryption(byte[] payload, Object key, Instant timestamp, Map<String, Object> metadata)
-            throws GeneralSecurityException {
+    void ignoresSourceIdAndLsnDuringDecryption(byte[] payload, Object key, Instant timestamp,
+            Map<String, Object> metadata) throws GeneralSecurityException {
         // Given
         var encryptionKey = URI.create("test-kms://test-keys/" + timestamp.toEpochMilli());
 
         testKms.putIfAbsent(encryptionKey, KeysetHandle.generateNew(AES256_GCM));
 
-        var metadataWithSourceId = new HashMap<>(metadata);
+        var metadataWithSourceIdAndLsn = new HashMap<>(metadata);
 
-        metadataWithSourceId.put(ENCRYPTION_KEY_ID, encryptionKey.toString().getBytes());
-        metadataWithSourceId.put(SOURCE_ID, "123".getBytes());
+        metadataWithSourceIdAndLsn.put(ENCRYPTION_KEY_ID, encryptionKey.toString().getBytes());
+        metadataWithSourceIdAndLsn.put(SOURCE_ID, "123".getBytes());
+        metadataWithSourceIdAndLsn.put(SOURCE_LSN, "0/16B3748".getBytes());
 
         var encryptedPayload = eventEncryptor.encrypt(payload, key, timestamp, metadata, encryptionKey);
 
         // When
-        var decryptedPayload = eventEncryptor.decrypt(encryptedPayload, key, timestamp, metadataWithSourceId);
+        var decryptedPayload = eventEncryptor.decrypt(encryptedPayload, key, timestamp, metadataWithSourceIdAndLsn);
 
         // Then
         assertThat(decryptedPayload)
