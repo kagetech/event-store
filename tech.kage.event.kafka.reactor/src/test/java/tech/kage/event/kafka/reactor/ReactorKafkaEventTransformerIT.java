@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025, Dariusz Szpakowski
+ * Copyright (c) 2024-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -80,8 +80,7 @@ import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KeysetHandle;
 import com.google.crypto.tink.RegistryConfiguration;
 
-import reactor.kafka.receiver.ReceiverRecord;
-import reactor.kafka.sender.SenderRecord;
+import io.atleon.kafka.KafkaSenderRecord;
 import tech.kage.event.Event;
 import tech.kage.event.crypto.EventEncryptor;
 
@@ -147,7 +146,7 @@ class ReactorKafkaEventTransformerIT {
 
     @ParameterizedTest
     @MethodSource("testEvents")
-    void transformsEventIntoSenderRecord(Event<?, ?> event, SenderRecord<Object, byte[], Object> expectedRecord) {
+    void transformsEventIntoSenderRecord(Event<?, ?> event, KafkaSenderRecord<Object, byte[], Object> expectedRecord) {
         // When
         var transformedRecord = eventTransformer.transform(event, TEST_EVENTS, null).block();
 
@@ -172,7 +171,7 @@ class ReactorKafkaEventTransformerIT {
     @ParameterizedTest
     @MethodSource("testEvents")
     void encryptsAndTransformsEventIntoSenderRecord(Event<?, ?> event,
-            SenderRecord<Object, byte[], Object> expectedRecord) throws GeneralSecurityException {
+            KafkaSenderRecord<Object, byte[], Object> expectedRecord) throws GeneralSecurityException {
         // Given
         var encryptionKey = URI.create("test-kms://test-keys/" + event.key().toString());
 
@@ -222,9 +221,9 @@ class ReactorKafkaEventTransformerIT {
 
     @ParameterizedTest
     @MethodSource("testMessages")
-    void transformsMessageIntoEvent(ReceiverRecord<Object, byte[]> receiverRecord, Event<?, ?> expectedEvent) {
+    void transformsMessageIntoEvent(ConsumerRecord<Object, byte[]> consumerRecord, Event<?, ?> expectedEvent) {
         // When
-        var transformedEvent = eventTransformer.transform(receiverRecord);
+        var transformedEvent = eventTransformer.transform(consumerRecord);
 
         // Then
         assertThat(transformedEvent.key())
@@ -246,17 +245,17 @@ class ReactorKafkaEventTransformerIT {
 
     @ParameterizedTest
     @MethodSource("testEncryptedMessages")
-    void decryptsAndTransformsMessageIntoEvent(ReceiverRecord<Object, byte[]> receiverRecord, Event<?, ?> expectedEvent)
+    void decryptsAndTransformsMessageIntoEvent(ConsumerRecord<Object, byte[]> consumerRecord, Event<?, ?> expectedEvent)
             throws GeneralSecurityException {
         // Given
-        var encryptionKey = URI.create(new String(receiverRecord.headers().lastHeader(ENCRYPTION_KEY_ID).value()));
+        var encryptionKey = URI.create(new String(consumerRecord.headers().lastHeader(ENCRYPTION_KEY_ID).value()));
 
         testKms.putIfAbsent(encryptionKey, KeysetHandle.generateNew(AES256_GCM));
 
-        var encryptedReceiverRecord = encrypt(receiverRecord, encryptionKey);
+        var encryptedConsumerRecord = encrypt(consumerRecord, encryptionKey);
 
         // When
-        var transformedEvent = eventTransformer.transform(encryptedReceiverRecord);
+        var transformedEvent = eventTransformer.transform(encryptedConsumerRecord);
 
         // Then
         assertThat(transformedEvent.key())
@@ -278,19 +277,19 @@ class ReactorKafkaEventTransformerIT {
 
     @ParameterizedTest
     @MethodSource("testEncryptedMessages")
-    void throwsExceptionWhenInvalidEncryptionKey(ReceiverRecord<Object, byte[]> receiverRecord,
+    void throwsExceptionWhenInvalidEncryptionKey(ConsumerRecord<Object, byte[]> consumerRecord,
             Event<?, ?> expectedEvent) throws GeneralSecurityException {
         // Given
-        var encryptionKey = URI.create(new String(receiverRecord.headers().lastHeader(ENCRYPTION_KEY_ID).value()));
+        var encryptionKey = URI.create(new String(consumerRecord.headers().lastHeader(ENCRYPTION_KEY_ID).value()));
         var invalidEncryptionKey = URI.create("test-kms://test-keys/invalid");
 
         testKms.putIfAbsent(encryptionKey, KeysetHandle.generateNew(AES256_GCM));
         testKms.putIfAbsent(invalidEncryptionKey, KeysetHandle.generateNew(AES256_GCM));
 
-        var encryptedReceiverRecord = encrypt(receiverRecord, invalidEncryptionKey);
+        var encryptedConsumerRecord = encrypt(consumerRecord, invalidEncryptionKey);
 
         // When
-        var thrown = assertThrows(Throwable.class, () -> eventTransformer.transform(encryptedReceiverRecord));
+        var thrown = assertThrows(Throwable.class, () -> eventTransformer.transform(encryptedConsumerRecord));
 
         // Then
         assertThat(thrown)
@@ -302,28 +301,28 @@ class ReactorKafkaEventTransformerIT {
 
     @ParameterizedTest
     @MethodSource("testEncryptedMessages")
-    void throwsExceptionWhenEventPayloadIntegrityIsViolated(ReceiverRecord<Object, byte[]> receiverRecord,
+    void throwsExceptionWhenEventPayloadIntegrityIsViolated(ConsumerRecord<Object, byte[]> consumerRecord,
             Event<?, ?> expectedEvent) throws GeneralSecurityException {
         // Given
         var invalidKey = UUID.randomUUID(); // use invalid key
 
-        var encryptionKey = URI.create(new String(receiverRecord.headers().lastHeader(ENCRYPTION_KEY_ID).value()));
+        var encryptionKey = URI.create(new String(consumerRecord.headers().lastHeader(ENCRYPTION_KEY_ID).value()));
 
         testKms.putIfAbsent(encryptionKey, KeysetHandle.generateNew(AES256_GCM));
 
-        var encryptedReceiverRecord = encrypt(receiverRecord, encryptionKey);
+        var encryptedConsumerRecord = encrypt(consumerRecord, encryptionKey);
 
-        var encryptedReceiverRecordWithInvalidKey = receiverRecord(
+        var encryptedConsumerRecordWithInvalidKey = consumerRecord(
                 invalidKey,
-                encryptedReceiverRecord.value(),
-                encryptedReceiverRecord.timestamp(),
-                encryptedReceiverRecord.partition(),
-                encryptedReceiverRecord.offset(),
-                encryptedReceiverRecord.headers());
+                encryptedConsumerRecord.value(),
+                encryptedConsumerRecord.timestamp(),
+                encryptedConsumerRecord.partition(),
+                encryptedConsumerRecord.offset(),
+                encryptedConsumerRecord.headers());
 
         // When
         var thrown = assertThrows(Throwable.class,
-                () -> eventTransformer.transform(encryptedReceiverRecordWithInvalidKey));
+                () -> eventTransformer.transform(encryptedConsumerRecordWithInvalidKey));
 
         // Then
         assertThat(thrown)
@@ -384,7 +383,7 @@ class ReactorKafkaEventTransformerIT {
                 arguments(
                         named(
                                 "message without headers with UUID key",
-                                receiverRecord(
+                                consumerRecord(
                                         UUID.fromString("bb15137d-8f16-4a19-a023-6845b9d1bead"),
                                         serialize(TestPayload.newBuilder().setText("test payload 1").build()),
                                         1734149827923l,
@@ -401,7 +400,7 @@ class ReactorKafkaEventTransformerIT {
                 arguments(
                         named(
                                 "message with headers with String key",
-                                receiverRecord(
+                                consumerRecord(
                                         "test-event-2",
                                         serialize(TestPayload.newBuilder().setText("test payload 2").build()),
                                         1734174935363l,
@@ -425,7 +424,7 @@ class ReactorKafkaEventTransformerIT {
                 arguments(
                         named(
                                 "encrypted message without headers",
-                                receiverRecord(
+                                consumerRecord(
                                         UUID.fromString("bb15137d-8f16-4a19-a023-6845b9d1bead"),
                                         serialize(TestPayload.newBuilder().setText("test payload 1").build()),
                                         1734149827923l,
@@ -451,7 +450,7 @@ class ReactorKafkaEventTransformerIT {
                 arguments(
                         named(
                                 "encrypted message with headers",
-                                receiverRecord(
+                                consumerRecord(
                                         UUID.fromString("23debd32-09cd-4a20-a403-c18793ecd2d2"),
                                         serialize(TestPayload.newBuilder().setText("test payload 2").build()),
                                         1734174935363l,
@@ -478,32 +477,32 @@ class ReactorKafkaEventTransformerIT {
                                                         .getBytes())))));
     }
 
-    private static SenderRecord<Object, byte[], Object> senderRecord(Object key, byte[] payload, long timestamp,
+    private static KafkaSenderRecord<Object, byte[], Object> senderRecord(Object key, byte[] payload, long timestamp,
             List<Header> headers) {
-        return SenderRecord.create(new ProducerRecord<>(TEST_EVENTS, null, timestamp, key, payload, headers), null);
-    }
-
-    private static ReceiverRecord<Object, byte[]> receiverRecord(Object key, byte[] payload, long timestamp,
-            int partition, long offset, List<Header> headers) {
-        return receiverRecord(key, payload, timestamp, partition, offset, new RecordHeaders(headers));
-    }
-
-    private static ReceiverRecord<Object, byte[]> receiverRecord(Object key, byte[] payload, long timestamp,
-            int partition, long offset, Headers headers) {
-        return new ReceiverRecord<>(
-                new ConsumerRecord<>(
-                        "test_events",
-                        partition,
-                        offset,
-                        timestamp,
-                        TimestampType.CREATE_TIME,
-                        -1,
-                        -1,
-                        key,
-                        payload,
-                        headers,
-                        Optional.empty()),
+        return KafkaSenderRecord.create(
+                new ProducerRecord<>(TEST_EVENTS, null, timestamp, key, payload, headers),
                 null);
+    }
+
+    private static ConsumerRecord<Object, byte[]> consumerRecord(Object key, byte[] payload, long timestamp,
+            int partition, long offset, List<Header> headers) {
+        return consumerRecord(key, payload, timestamp, partition, offset, new RecordHeaders(headers));
+    }
+
+    private static ConsumerRecord<Object, byte[]> consumerRecord(Object key, byte[] payload, long timestamp,
+            int partition, long offset, Headers headers) {
+        return new ConsumerRecord<>(
+                "test_events",
+                partition,
+                offset,
+                timestamp,
+                TimestampType.CREATE_TIME,
+                -1,
+                -1,
+                key,
+                payload,
+                headers,
+                Optional.empty());
     }
 
     private static byte[] serialize(SpecificRecord payload) {
@@ -518,11 +517,11 @@ class ReactorKafkaEventTransformerIT {
         }
     }
 
-    private ReceiverRecord<Object, byte[]> encrypt(ReceiverRecord<Object, byte[]> receiverRecord, URI encryptionKey)
+    private ConsumerRecord<Object, byte[]> encrypt(ConsumerRecord<Object, byte[]> consumerRecord, URI encryptionKey)
             throws GeneralSecurityException {
         var metadata = new HashMap<String, Object>();
 
-        for (var header : receiverRecord.headers()) {
+        for (var header : consumerRecord.headers()) {
             var headerKey = header.key();
 
             if (!(headerKey.equals(SOURCE_ID) || headerKey.equals(ENCRYPTION_KEY_ID))) {
@@ -530,20 +529,20 @@ class ReactorKafkaEventTransformerIT {
             }
         }
 
-        var encryptedReceiverRecordValue = eventEncryptor
+        var encryptedConsumerRecordValue = eventEncryptor
                 .encrypt(
-                        receiverRecord.value(),
-                        receiverRecord.key(),
-                        Instant.ofEpochMilli(receiverRecord.timestamp()),
+                        consumerRecord.value(),
+                        consumerRecord.key(),
+                        Instant.ofEpochMilli(consumerRecord.timestamp()),
                         metadata,
                         encryptionKey);
 
-        return receiverRecord(
-                receiverRecord.key(),
-                encryptedReceiverRecordValue,
-                receiverRecord.timestamp(),
-                receiverRecord.partition(),
-                receiverRecord.offset(),
-                receiverRecord.headers());
+        return consumerRecord(
+                consumerRecord.key(),
+                encryptedConsumerRecordValue,
+                consumerRecord.timestamp(),
+                consumerRecord.partition(),
+                consumerRecord.offset(),
+                consumerRecord.headers());
     }
 }

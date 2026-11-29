@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025, Dariusz Szpakowski
+ * Copyright (c) 2023-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.SequencedMap;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 
 import org.apache.avro.specific.SpecificRecord;
@@ -69,9 +70,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import io.atleon.kafka.KafkaReceiver;
+import io.atleon.kafka.KafkaReceiverOptions;
 import reactor.core.publisher.Flux;
-import reactor.kafka.receiver.KafkaReceiver;
-import reactor.kafka.receiver.ReceiverOptions;
 import reactor.test.StepVerifier;
 import tech.kage.event.Event;
 
@@ -90,7 +91,7 @@ abstract class KafkaStreamsEventStoreIT<K> {
     KafkaStreamsEventStore<K, SpecificRecord> eventStore;
 
     @Autowired
-    ReceiverOptions<Object, byte[]> kafkaReceiverOptions;
+    KafkaReceiverOptions<Object, byte[]> kafkaReceiverOptions;
 
     @Autowired
     Deserializer<SpecificRecord> kafkaAvroDeserializer;
@@ -148,15 +149,22 @@ abstract class KafkaStreamsEventStoreIT<K> {
     @Import(TestStreamsSubscriber.class)
     static class TestConfig {
         @Bean
-        ReceiverOptions<Object, byte[]> kafkaReceiverOptions(KafkaProperties properties) {
+        KafkaReceiverOptions<Object, byte[]> kafkaReceiverOptions(KafkaProperties properties) {
             var props = properties.buildConsumerProperties(null);
 
             props.put(ConsumerConfig.ISOLATION_LEVEL_CONFIG, "read_committed");
             props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
             props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
             props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ByteArrayDeserializer.class.getName());
+            props.put(ConsumerConfig.CLIENT_ID_CONFIG, "kafka-streams-event-store-test");
 
-            return ReceiverOptions.create(props);
+            // records are read with manual assignment and no group, so nothing is committed
+
+            return KafkaReceiverOptions
+                    .<Object, byte[]>newBuilder()
+                    .consumerProperties(props)
+                    .commitlessOffsetTracking()
+                    .build();
         }
     }
 
@@ -173,8 +181,9 @@ abstract class KafkaStreamsEventStoreIT<K> {
 
         // Then
         var retrievedEvents = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(TEST_EVENTS, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(TEST_EVENTS, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60));
 
@@ -232,8 +241,9 @@ abstract class KafkaStreamsEventStoreIT<K> {
 
         // Then
         var retrievedEvents = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(TEST_EVENTS_OUT, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(TEST_EVENTS_OUT, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60));
 

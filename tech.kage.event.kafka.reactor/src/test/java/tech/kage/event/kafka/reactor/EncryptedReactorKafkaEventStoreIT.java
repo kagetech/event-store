@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Dariusz Szpakowski
+ * Copyright (c) 2025-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.SequencedMap;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 
 import org.apache.kafka.common.TopicPartition;
@@ -53,8 +54,8 @@ import com.google.crypto.tink.Aead;
 import com.google.crypto.tink.KeysetHandle;
 import com.google.crypto.tink.RegistryConfiguration;
 
+import io.atleon.kafka.KafkaReceiver;
 import reactor.core.publisher.Flux;
-import reactor.kafka.receiver.KafkaReceiver;
 import reactor.test.StepVerifier;
 import tech.kage.event.Event;
 import tech.kage.event.crypto.EventEncryptor;
@@ -102,8 +103,9 @@ class EncryptedReactorKafkaEventStoreIT extends UUIDKeyReactorKafkaEventStoreIT 
 
         // Then
         var retrievedEvents = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(topic, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(topic, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60));
 
@@ -164,8 +166,9 @@ class EncryptedReactorKafkaEventStoreIT extends UUIDKeyReactorKafkaEventStoreIT 
 
         // Then
         var verifiedRetrievedEventPayload = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(topic, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(topic, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60))
                 .map(message -> {
@@ -215,8 +218,9 @@ class EncryptedReactorKafkaEventStoreIT extends UUIDKeyReactorKafkaEventStoreIT 
 
         // Then
         var verifiedRetrievedEventPayload = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(topic, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(topic, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60))
                 .map(message -> {

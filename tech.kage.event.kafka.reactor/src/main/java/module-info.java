@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023, Dariusz Szpakowski
+ * Copyright (c) 2023-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -25,7 +25,7 @@
 
 /**
  * A Kafka-based implementation of {@link tech.kage.event.EventStore} with a
- * Reactor Kafka based subscription API.
+ * Project Reactor based subscription API.
  * 
  * @author Dariusz Szpakowski
  */
@@ -39,11 +39,15 @@ module tech.kage.event.kafka.reactor {
     requires spring.context;
     requires spring.core;
 
-    requires reactor.kafka;
+    requires org.slf4j;
+
+    requires atleon.kafka;
+    requires atleon.core;
     requires kafka.clients;
     requires transitive org.apache.avro;
 
     requires spring.r2dbc;
+    requires spring.tx;
     requires r2dbc.spi;
 
     // Monitoring

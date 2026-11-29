@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025, Dariusz Szpakowski
+ * Copyright (c) 2023-2026, Dariusz Szpakowski
  * 
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.SequencedMap;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.IntStream;
 
 import org.apache.avro.specific.SpecificRecord;
@@ -68,9 +69,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
+import io.atleon.kafka.KafkaReceiver;
+import io.atleon.kafka.KafkaReceiverOptions;
 import reactor.core.publisher.Flux;
-import reactor.kafka.receiver.KafkaReceiver;
-import reactor.kafka.receiver.ReceiverOptions;
 import reactor.test.StepVerifier;
 import tech.kage.event.Event;
 
@@ -91,7 +92,7 @@ abstract class ReactorKafkaEventStoreIT<K> {
     DatabaseClient databaseClient;
 
     @Autowired
-    ReceiverOptions<Object, byte[]> kafkaReceiverOptions;
+    KafkaReceiverOptions<Object, byte[]> kafkaReceiverOptions;
 
     @Autowired
     Deserializer<SpecificRecord> kafkaAvroDeserializer;
@@ -166,8 +167,9 @@ abstract class ReactorKafkaEventStoreIT<K> {
 
         // Then
         var retrievedEvents = KafkaReceiver
-                .create(kafkaReceiverOptions.assignment(List.of(new TopicPartition(topic, 0))))
-                .receive()
+                .create(kafkaReceiverOptions)
+                .receiveAutoAckWithAssignment(List.of(new TopicPartition(topic, 0)))
+                .concatMap(Function.identity())
                 .take(events.size())
                 .timeout(Duration.ofSeconds(60));
 
